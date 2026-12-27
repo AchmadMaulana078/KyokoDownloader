@@ -1,199 +1,192 @@
-package com.kyoko.downloader
+package id.kyoko.downloader
 
+import android.app.DownloadManager
+import android.content.Context
+import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
+import android.webkit.URLUtil
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.*
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
-import com.yausername.ffmpeg.FFmpeg
-import com.yausername.youtubedl_android.YoutubeDL
-import com.yausername.youtubedl_android.YoutubeDLRequest
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
+import java.net.URL
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        YoutubeDL.getInstance().init(application)
-        FFmpeg.getInstance().init(application)
-
         setContent {
-            MaterialTheme {
+            val dark = androidx.compose.foundation.isSystemInDarkTheme()
+            val scheme = if (android.os.Build.VERSION.SDK_INT >= 31) {
+                if (dark) dynamicDarkColorScheme(this) else dynamicLightColorScheme(this)
+            } else {
+                if (dark) androidx.compose.material3.darkColorScheme() else androidx.compose.material3.lightColorScheme()
+            }
+            MaterialTheme(colorScheme = scheme) {
                 KyokoDownloaderApp()
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun KyokoDownloaderApp() {
-    var selectedTab by remember { mutableIntStateOf(0) }
-    var url by remember { mutableStateOf("") }
-    var isAudioOnly by remember { mutableStateOf(false) }
-    var statusText by remember { mutableStateOf("Siap mengunduh dari berbagai platform") }
-    var isLoading by remember { mutableStateOf(false) }
+private fun KyokoDownloaderApp() {
+    val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    val scope = rememberCoroutineScope()
+    var url by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("Tempel tautan video atau URL file media langsung.") }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        // Konten Utama
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text("Kyoko Downloader")
+                        Text("Download manager", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            )
+        }
+    ) { padding ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 32.dp),
+            modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+                .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text(
-                text = "KyokoDownloader",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground
-            )
+            ElevatedCard(
+                shape = RoundedCornerShape(28.dp),
+                colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+            ) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.VideoLibrary, contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text("Video, tersimpan dengan mudah.", style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text("Masukkan tautan yang menyediakan file unduhan langsung dan kamu punya izin untuk menyimpannya.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+            }
 
-            // Search / Input Bar Ala Google
+            Text("Tautan unduhan", style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(
                 value = url,
                 onValueChange = { url = it },
-                placeholder = { Text("Tempel tautan video atau musik...") },
-                singleLine = true,
-                shape = CircleShape,
                 modifier = Modifier.fillMaxWidth(),
-                trailingIcon = {
-                    IconButton(onClick = {
-                        clipboard.getText()?.text?.let { url = it }
-                    }) {
-                        Icon(Icons.Rounded.ContentPaste, contentDescription = "Tempel")
-                    }
-                }
+                placeholder = { Text("https://example.com/video.mp4") },
+                leadingIcon = { Icon(Icons.Default.Link, contentDescription = null) },
+                minLines = 2,
+                shape = RoundedCornerShape(18.dp)
             )
-
-            // Pilihan Format (Chips)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = !isAudioOnly,
-                    onClick = { isAudioOnly = false },
-                    label = { Text("Video (MP4)") },
-                    leadingIcon = { Icon(Icons.Rounded.VideoFile, null) }
-                )
-                FilterChip(
-                    selected = isAudioOnly,
-                    onClick = { isAudioOnly = true },
-                    label = { Text("Audio (MP3)") },
-                    leadingIcon = { Icon(Icons.Rounded.MusicNote, null) }
-                )
-            }
-
-            // Tombol Download
-            Button(
-                onClick = {
-                    if (url.isBlank() || isLoading) return@Button
-                    isLoading = true
-                    statusText = "Memproses unduhan..."
-                    scope.launch {
-                        val result = withContext(Dispatchers.IO) {
-                            runCatching {
-                                val dir = File(
-                                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                                    "KyokoDownloader"
-                                ).apply { mkdirs() }
-
-                                val request = YoutubeDLRequest(url)
-                                request.addOption("-o", "${dir.absolutePath}/%(title)s.%(ext)s")
-                                if (isAudioOnly) {
-                                    request.addOption("-x")
-                                    request.addOption("--audio-format", "mp3")
-                                }
-                                YoutubeDL.getInstance().execute(request)
-                            }
-                        }
-                        isLoading = false
-                        statusText = if (result.isSuccess) {
-                            "Berhasil! Tersimpan di Download/KyokoDownloader"
-                        } else {
-                            "Gagal: ${result.exceptionOrNull()?.message}"
-                        }
-                    }
-                },
-                enabled = !isLoading,
-                shape = CircleShape,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-            ) {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                } else {
-                    Text("Mulai Unduh")
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = {
+                        val copied = clipboard.getText()?.text.orEmpty()
+                        if (copied.isNotBlank()) {
+                            url = copied
+                            status = "Tautan ditempel dari clipboard."
+                        } else status = "Clipboard masih kosong."
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.ContentPaste, contentDescription = null)
+                    Text(" Tempel")
+                }
+                Button(
+                    onClick = { startDirectDownload(context, url) { status = it } },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.Download, contentDescription = null)
+                    Text(" Unduh")
                 }
             }
 
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = statusText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(16.dp)
-                )
+            Card(shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.History, contentDescription = null)
+                        Text("Status", style = MaterialTheme.typography.titleMedium)
+                    }
+                    Text(status, style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-        }
 
-        // Floating Bottom Navigation Bar Ala Google
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 24.dp, start = 24.dp, end = 24.dp)
-                .shadow(elevation = 10.dp, shape = CircleShape)
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(24.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FloatingNavItem(Icons.Rounded.Download, "Unduh", selectedTab == 0) { selectedTab = 0 }
-                FloatingNavItem(Icons.Rounded.History, "Riwayat", selectedTab == 1) { selectedTab = 1 }
-                FloatingNavItem(Icons.Rounded.Settings, "Setelan", selectedTab == 2) { selectedTab = 2 }
-            }
+            Text("Catatan versi awal", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Versi 0.1.0 sudah menyiapkan antarmuka Material You dan unduhan URL file langsung melalui Android DownloadManager. Tautan halaman TikTok, Instagram, YouTube, dan platform lain belum diekstrak otomatis; integrasi tiap platform perlu ditambahkan secara terpisah dan harus mengikuti izin serta ketentuan layanannya.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
 
-@Composable
-fun FloatingNavItem(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    FilledTonalIconButton(
-        onClick = onClick,
-        colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer
-            else MaterialTheme.colorScheme.surfaceContainerHigh
-        )
-    ) {
-        Icon(icon, contentDescription = label)
+private fun startDirectDownload(context: Context, rawUrl: String, report: (String) -> Unit) {
+    val cleaned = rawUrl.trim()
+    if (cleaned.isEmpty()) {
+        report("Masukkan tautan terlebih dahulu.")
+        return
+    }
+
+    val parsed = runCatching { URL(cleaned) }.getOrNull()
+    if (parsed == null || (parsed.protocol != "http" && parsed.protocol != "https")) {
+        report("URL tidak valid. Gunakan tautan http atau https.")
+        return
+    }
+
+    val fileName = URLUtil.guessFileName(cleaned, null, null)
+    val request = DownloadManager.Request(Uri.parse(cleaned))
+        .setTitle(fileName)
+        .setDescription("Diunduh oleh Kyoko Downloader")
+        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+        .setAllowedOverMetered(true)
+        .setAllowedOverRoaming(false)
+
+    runCatching {
+        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        manager.enqueue(request)
+        report("Unduhan dimasukkan ke antrean Android. Periksa notifikasi atau folder Downloads.")
+    }.onFailure {
+        report("Gagal memulai unduhan: ${it.localizedMessage ?: "kesalahan tidak diketahui"}")
     }
 }
